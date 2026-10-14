@@ -1,7 +1,12 @@
 from pydantic import BaseModel, computed_field, model_validator
 from typing import Optional, List, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import xxhash
+
+def _normalize_dep_time(dt: datetime) -> str:
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime("%Y-%m-%dT%H:%M:%S")
 
 class Airport(BaseModel):
     iata_code: str
@@ -40,10 +45,11 @@ class OneWayFare(BaseModel):
     def flight_key(self) -> int:
         """
         Automatically generated unique identifier for the flight.
-        Format: "{operating_carrier}|{operating_flight_number}|{departure_time}"
+        Format: "{origin}|{destination}|{operating_carrier}|{operating_flight_number}|{departure_time}"
         """
-        text = f"{self.operating_carrier}{self.operating_flight_number}|{self.dep_time.isoformat()}"
-        unsigned = xxhash.xxh64(text).intdigest()
+        dep_str = _normalize_dep_time(self.dep_time)
+        text = f"{self.origin.upper()}|{self.destination.upper()}|{self.operating_carrier.upper()}|{self.operating_flight_number}|{dep_str}"
+        unsigned = xxhash.xxh64(text.encode("utf-8")).intdigest()
         return unsigned if unsigned < 2**63 else unsigned - 2**64
 
     @computed_field
@@ -51,10 +57,11 @@ class OneWayFare(BaseModel):
     def fare_key(self) -> int:
         """
         Automatically generated unique identifier for the specific fare.
-        Format: "{marketing_carrier}{marketing_flight_number}|{operating_carrier}{operating_flight_number}|{departure_time}"
+        Format: "{origin}|{destination}|{marketing_carrier}|{marketing_flight_number}|{operating_carrier}|{operating_flight_number}|{departure_time}"
         """
-        text = f"{self.marketing_carrier}{self.marketing_flight_number}|{self.operating_carrier}{self.operating_flight_number}|{self.dep_time.isoformat()}"
-        unsigned = xxhash.xxh64(text).intdigest()
+        dep_str = _normalize_dep_time(self.dep_time)
+        text = f"{self.origin.upper()}|{self.destination.upper()}|{self.marketing_carrier.upper()}|{self.marketing_flight_number}|{self.operating_carrier.upper()}|{self.operating_flight_number}|{dep_str}"
+        unsigned = xxhash.xxh64(text.encode("utf-8")).intdigest()
         return unsigned if unsigned < 2**63 else unsigned - 2**64
 
 class RoundTripFare(BaseModel):
