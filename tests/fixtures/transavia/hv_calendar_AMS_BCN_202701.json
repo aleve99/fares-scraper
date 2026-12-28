@@ -1,0 +1,139 @@
+{
+  "data": [
+    {
+      "date": "2027-01-01",
+      "price": 103,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-02",
+      "price": 114,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-03",
+      "price": 122,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-04",
+      "price": 90,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-05",
+      "price": 87,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-06",
+      "price": 108,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-07",
+      "price": 103,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-08",
+      "price": 90,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-09",
+      "price": 108,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-10",
+      "price": 87,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-11",
+      "price": 84,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-12",
+      "price": 84,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-13",
+      "price": 122,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-14",
+      "price": 165,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-15",
+      "price": 108,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-16",
+      "price": 84,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-17",
+      "price": 103,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-18",
+      "price": 84,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-20",
+      "price": 93,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-21",
+      "price": 84,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-22",
+      "price": 103,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-24",
+      "price": 114,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-25",
+      "price": 90,
+      "type": "lowFare"
+    },
+    {
+      "date": "2027-01-27",
+      "price": 103,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-28",
+      "price": 98,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-29",
+      "price": 98,
+      "type": "regularFare"
+    },
+    {
+      "date": "2027-01-31",
+      "price": 122,
+      "type": "regularFare"
+    }
+  ]
+}

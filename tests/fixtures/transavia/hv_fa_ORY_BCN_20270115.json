@@ -1,0 +1,30 @@
+{
+  "data": [
+    {
+      "isoLang": "en",
+      "value": "ORYBCN20270115TO4754",
+      "departureDateTime": "2027-01-15T11:55:00+01:00",
+      "arrivalDateTime": "2027-01-15T13:35:00+01:00",
+      "duration": "01:40",
+      "flightNumber": "TO4754",
+      "formattedPrice": "€89",
+      "price": 89,
+      "availabilityCount": 9,
+      "fareClass": "L",
+      "fareCode": "LBATO"
+    },
+    {
+      "isoLang": "en",
+      "value": "ORYBCN20270115TO4758",
+      "departureDateTime": "2027-01-15T18:25:00+01:00",
+      "arrivalDateTime": "2027-01-15T20:05:00+01:00",
+      "duration": "01:40",
+      "flightNumber": "TO4758",
+      "formattedPrice": "€100",
+      "price": 100,
+      "availabilityCount": 9,
+      "fareClass": "K",
+      "fareCode": "KBATO"
+    }
+  ]
+}

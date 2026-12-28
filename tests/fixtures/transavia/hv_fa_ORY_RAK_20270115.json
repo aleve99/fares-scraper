@@ -1,0 +1,56 @@
+{
+  "data": [
+    {
+      "isoLang": "en",
+      "value": "ORYRAK20270115TO3014",
+      "departureDateTime": "2027-01-15T07:25:00+01:00",
+      "arrivalDateTime": "2027-01-15T09:50:00+00:00",
+      "duration": "03:25",
+      "flightNumber": "TO3014",
+      "formattedPrice": "€91",
+      "price": 91,
+      "availabilityCount": 7,
+      "fareClass": "T",
+      "fareCode": "TBATO"
+    },
+    {
+      "isoLang": "en",
+      "value": "ORYRAK20270115TO3010",
+      "departureDateTime": "2027-01-15T10:00:00+01:00",
+      "arrivalDateTime": "2027-01-15T12:25:00+00:00",
+      "duration": "03:25",
+      "flightNumber": "TO3010",
+      "formattedPrice": "€102",
+      "price": 102,
+      "availabilityCount": 4,
+      "fareClass": "R",
+      "fareCode": "RBATO"
+    },
+    {
+      "isoLang": "en",
+      "value": "ORYRAK20270115TO3018",
+      "departureDateTime": "2027-01-15T14:00:00+01:00",
+      "arrivalDateTime": "2027-01-15T16:25:00+00:00",
+      "duration": "03:25",
+      "flightNumber": "TO3018",
+      "formattedPrice": "€82",
+      "price": 82,
+      "availabilityCount": 11,
+      "fareClass": "G",
+      "fareCode": "GBATO"
+    },
+    {
+      "isoLang": "en",
+      "value": "ORYRAK20270115TO3012",
+      "departureDateTime": "2027-01-15T14:20:00+01:00",
+      "arrivalDateTime": "2027-01-15T16:45:00+00:00",
+      "duration": "03:25",
+      "flightNumber": "TO3012",
+      "formattedPrice": "€82",
+      "price": 82,
+      "availabilityCount": 6,
+      "fareClass": "G",
+      "fareCode": "GBATO"
+    }
+  ]
+}
