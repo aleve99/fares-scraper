@@ -281,9 +281,7 @@ class TransaviaScraper(BaseScraper):
         self,
         config: ScraperSettings = settings,
         currency: str = "EUR",
-        countries: Iterable[str] = ("fr", "it"),
         max_exit_attempts: int = 20,
-        backoff_base: Optional[float] = None,
     ):
         super().__init__(config=config, base_url=self.BASE_URL)
 
@@ -298,19 +296,22 @@ class TransaviaScraper(BaseScraper):
                 "config.proxies; direct connections are not allowed."
             )
 
+        fields_set = getattr(config, "model_fields_set", set())
+
         self._proxies: Tuple[str, ...] = tuple(raw_proxies)
         self._currency: str = currency
+        if "proxy_countries" in fields_set and config.proxy_countries is not None:
+            raw_countries: Iterable[str] = config.proxy_countries
+        else:
+            raw_countries = ("fr", "it")
         self._countries: Tuple[str, ...] = tuple(
             c.strip().lower()
-            for c in (countries or ())
+            for c in raw_countries
             if isinstance(c, str) and len(c.strip()) == 2 and c.strip().isalpha()
         )
         self._max_exit_attempts: int = max(1, int(max_exit_attempts))
 
-        fields_set = getattr(config, "model_fields_set", set())
-        if backoff_base is not None:
-            resolved_backoff_base = float(backoff_base)
-        elif "backoff_base_s" in fields_set:
+        if "backoff_base_s" in fields_set:
             resolved_backoff_base = float(config.backoff_base_s)
         else:
             resolved_backoff_base = 0.5

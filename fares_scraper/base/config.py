@@ -17,6 +17,10 @@ class ScraperSettings(BaseSettings):
         description="Default User-Agent header"
     )
     proxies: List[str] = Field(default_factory=list, description="List of proxy URLs")
+    proxy_countries: Optional[List[str]] = Field(
+        default=None,
+        description="Proxy exit country codes (ISO alpha-2, lowercase). None uses the airline default; an empty list disables country targeting.",
+    )
     chunk_days: Optional[int] = Field(
         default=None,
         description="Date range chunk size in days (None uses airline default)"

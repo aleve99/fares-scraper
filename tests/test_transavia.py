@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from datetime import date, datetime
 from pathlib import Path
@@ -107,25 +108,43 @@ class FakeAsyncSession:
 
 
 class TestTransaviaScraper(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        env_keys = (
+            "SCRAPER_PROXY_COUNTRIES",
+            "SCRAPER_BACKOFF_BASE_S",
+            "SCRAPER_BACKOFF_MAX_S",
+        )
+        saved = {k: os.environ.pop(k) for k in env_keys if k in os.environ}
+
+        def _restore() -> None:
+            for k in env_keys:
+                os.environ.pop(k, None)
+            os.environ.update(saved)
+
+        self.addCleanup(_restore)
+
     def _make_scraper(
         self,
         proxies: Optional[List[str]] = None,
         pool_size: int = 4,
-        countries: Tuple[str, ...] = ("fr", "it"),
+        proxy_countries: Optional[List[str]] = None,
         max_exit_attempts: int = 5,
-        backoff_base: float = 0.0,
+        backoff_base_s: float = 0.0,
     ) -> TransaviaScraper:
-        cfg = ScraperSettings(
-            proxies=[DUMMY_PROXY] if proxies is None else proxies,
-            pool_size=pool_size,
-            timeout=10,
-        )
+        cfg_kwargs: Dict[str, Any] = {
+            "_env_file": None,
+            "proxies": [DUMMY_PROXY] if proxies is None else proxies,
+            "pool_size": pool_size,
+            "timeout": 10,
+            "backoff_base_s": backoff_base_s,
+        }
+        if proxy_countries is not None:
+            cfg_kwargs["proxy_countries"] = proxy_countries
+        cfg = ScraperSettings(**cfg_kwargs)
         return TransaviaScraper(
             config=cfg,
             currency="EUR",
-            countries=countries,
             max_exit_attempts=max_exit_attempts,
-            backoff_base=backoff_base,
         )
 
     def test_parse_hv_flights_from_fixtures(self) -> None:
@@ -638,9 +657,9 @@ class TestTransaviaScraper(unittest.IsolatedAsyncioTestCase):
 
         scraper = self._make_scraper(
             pool_size=1,
-            countries=("fr", "it"),
+            proxy_countries=["fr", "it"],
             max_exit_attempts=5,
-            backoff_base=0.0,
+            backoff_base_s=0.0,
         )
         scraper._create_async_session = factory
 
@@ -682,9 +701,9 @@ class TestTransaviaScraper(unittest.IsolatedAsyncioTestCase):
 
         scraper = self._make_scraper(
             pool_size=1,
-            countries=("fr", "it"),
+            proxy_countries=["fr", "it"],
             max_exit_attempts=3,
-            backoff_base=0.0,
+            backoff_base_s=0.0,
         )
         scraper._routes = {"AMS": ("BCN",)}
         scraper._create_async_session = factory
@@ -763,6 +782,41 @@ class TestTransaviaScraper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rts[0].total_fare, 170.0)
         self.assertEqual(rts[0].currency, "EUR")
         await scraper.close()
+
+    def test_proxy_countries_settings_and_removed_kwargs(self) -> None:
+        default_cfg = ScraperSettings(_env_file=None, proxies=[DUMMY_PROXY])
+        self.assertIsNone(default_cfg.proxy_countries)
+        default_scraper = TransaviaScraper(config=default_cfg)
+        self.assertEqual(default_scraper._countries, ("fr", "it"))
+        self.assertEqual(default_scraper._backoff_base, 0.5)
+        self.assertEqual(default_scraper._backoff_cap, 5.0)
+
+        custom_cfg = ScraperSettings(
+            _env_file=None,
+            proxies=[DUMMY_PROXY],
+            proxy_countries=[" DE ", "ES", "nl", "123", ""],
+            backoff_base_s=1.25,
+            backoff_max_s=8.0,
+        )
+        custom_scraper = TransaviaScraper(config=custom_cfg)
+        self.assertEqual(custom_scraper._countries, ("de", "es", "nl"))
+        self.assertEqual(custom_scraper._backoff_base, 1.25)
+        self.assertEqual(custom_scraper._backoff_cap, 8.0)
+
+        disabled_cfg = ScraperSettings(
+            _env_file=None, proxies=[DUMMY_PROXY], proxy_countries=[]
+        )
+        disabled_scraper = TransaviaScraper(config=disabled_cfg)
+        self.assertEqual(disabled_scraper._countries, ())
+        proxies, country, _ = disabled_scraper._next_pinned_proxy()
+        self.assertIsNone(country)
+        self.assertNotIn("-country-", proxies["https"])
+        self.assertIn("-session-", proxies["https"])
+
+        with self.assertRaises(TypeError):
+            TransaviaScraper(config=default_cfg, countries=("fr",))
+        with self.assertRaises(TypeError):
+            TransaviaScraper(config=default_cfg, backoff_base=0.0)
 
 
 if __name__ == "__main__":
