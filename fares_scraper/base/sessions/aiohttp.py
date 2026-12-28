@@ -6,6 +6,12 @@ from typing import List, Dict, Optional
 from yarl import URL
 
 from .base import BaseSessionManager
+from ..telemetry import (
+    RequestTelemetry,
+    estimate_aiohttp_response_bytes,
+    estimate_request_bytes,
+    is_timeout_error,
+)
 
 logger = logging.getLogger("scraper.session_manager.aiohttp")
 
@@ -20,7 +26,8 @@ class AiohttpSessionManager(BaseSessionManager):
         base_url: Optional[str] = None, 
         warm_up_url: Optional[str] = None,
         default_headers: Optional[Dict[str, str]] = None,
-        proxies: Optional[List[str]] = None
+        proxies: Optional[List[str]] = None,
+        telemetry: Optional[RequestTelemetry] = None
     ):
         self._session: Optional[aiohttp.ClientSession] = None
         self._stateless_session: Optional[aiohttp.ClientSession] = None
@@ -30,6 +37,7 @@ class AiohttpSessionManager(BaseSessionManager):
         self._warm_up_url = warm_up_url
         self._default_headers = default_headers
         self._header_size_limit = 16 * 1024
+        self._telemetry = telemetry
         
         self._proxies = proxies if proxies else [None]
         self._proxies_loop = cycle(self._proxies)
@@ -51,17 +59,36 @@ class AiohttpSessionManager(BaseSessionManager):
                 # Warm up session if a URL is provided (useful for setting cookies)
                 target_warm_up = self._warm_up_url or (self._base_url if self._base_url else None)
                 if target_warm_up:
+                    # If target_warm_up is relative, join with base_url
+                    url = target_warm_up if "://" in target_warm_up else f"{self._base_url}{target_warm_up}"
+                    tx_bytes = estimate_request_bytes(
+                        method="GET",
+                        url=url,
+                        headers=self._default_headers,
+                    )
+                    recorded = False
                     try:
                         timeout = aiohttp.ClientTimeout(total=self._timeout)
-                        # If target_warm_up is relative, join with base_url
-                        url = target_warm_up if "://" in target_warm_up else f"{self._base_url}{target_warm_up}"
                         async with self._session.get(url, timeout=timeout, proxy=self.get_next_proxy()) as response:
+                            if self._telemetry is not None:
+                                rx_bytes = await estimate_aiohttp_response_bytes(response)
+                                self._telemetry.record_response(
+                                    response.status,
+                                    bytes_tx=tx_bytes,
+                                    bytes_rx=rx_bytes,
+                                )
+                                recorded = True
                             response.raise_for_status()
                             # Capture clean cookies for stateless requests
                             cookies = self._session.cookie_jar.filter_cookies(URL(url))
                             self._warm_up_cookies = {k: v.value for k, v in cookies.items()}
                             logger.debug(f"Session warmed up via {url}. Captured {len(self._warm_up_cookies)} cookies.")
                     except Exception as e:
+                        if self._telemetry is not None and not recorded:
+                            if is_timeout_error(e):
+                                self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                            else:
+                                self._telemetry.record_error(bytes_tx=tx_bytes)
                         logger.warning(f"Session warm-up failed: {e}")
 
             if stateless:

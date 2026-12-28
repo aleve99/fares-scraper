@@ -5,6 +5,11 @@ from typing import Any, Dict, Iterable, List, Optional
 from pydantic import ValidationError
 
 from ...base.scrapers.base_scraper import AiohttpScraper
+from ...base.telemetry import (
+    estimate_aiohttp_response_bytes,
+    estimate_request_bytes,
+    is_timeout_error,
+)
 from ...base.types import Airport, OneWayFare, RoundTripFare
 from ...base.config import settings, ScraperSettings
 from .models import VoloteaScheduleFlight, parse_schedule_payload
@@ -43,10 +48,24 @@ class VoloteaScraper(AiohttpScraper):
         session = await self.sm.get_session(stateless=True)
         timeout = aiohttp.ClientTimeout(total=self.config.timeout)
         proxy = self.sm.get_next_proxy()
+        tx_bytes = estimate_request_bytes(
+            method="GET",
+            url=url,
+            headers=getattr(self.sm, "_default_headers", None),
+        )
+        recorded = False
 
         try:
             await self._throttle()
             async with session.get(url, timeout=timeout, proxy=proxy) as response:
+                rx_bytes = await estimate_aiohttp_response_bytes(response)
+                self._telemetry.record_response(
+                    response.status,
+                    bytes_tx=tx_bytes,
+                    bytes_rx=rx_bytes,
+                )
+                recorded = True
+
                 if response.status == 404:
                     return None
 
@@ -54,8 +73,19 @@ class VoloteaScraper(AiohttpScraper):
                 return await response.json()
 
         except aiohttp.ClientResponseError as e:
+            if not recorded:
+                self._telemetry.record_response(e.status, bytes_tx=tx_bytes, bytes_rx=0)
+                recorded = True
             if e.status == 404:
                 return None
+            raise
+        except Exception as e:
+            if not recorded:
+                if is_timeout_error(e):
+                    self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                else:
+                    self._telemetry.record_error(bytes_tx=tx_bytes)
+                recorded = True
             raise
 
     async def _load_stations(self) -> Dict[str, Any]:

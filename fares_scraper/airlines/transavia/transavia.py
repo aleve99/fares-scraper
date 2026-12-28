@@ -15,6 +15,11 @@ from curl_cffi import requests as curl_requests
 from ...base.config import ScraperSettings, settings
 from ...base.exceptions import ProxyError, ScraperError
 from ...base.scrapers.base_scraper import BaseScraper, CurlCffiResponseAdapter
+from ...base.telemetry import (
+    estimate_request_bytes,
+    estimate_response_bytes,
+    is_timeout_error,
+)
 from ...base.types import Airport, OneWayFare, RoundTripFare
 
 logger = logging.getLogger("scraper.transavia")
@@ -511,6 +516,14 @@ class TransaviaScraper(BaseScraper):
 
         req_data = kwargs.get("data")
         req_json = kwargs.get("json")
+        tx_bytes = estimate_request_bytes(
+            method=method,
+            url=url,
+            params=params,
+            headers=headers,
+            data=req_data,
+            json_body=req_json,
+        )
         self.stats["bytes_tx"] += _estimate_request_bytes(
             method=method,
             url=url,
@@ -530,8 +543,23 @@ class TransaviaScraper(BaseScraper):
             "timeout": self.config.timeout,
             **kwargs,
         }
-        response = await ps.session.request(**request_kwargs)
+        try:
+            response = await ps.session.request(**request_kwargs)
+        except Exception as exc:
+            if is_timeout_error(exc):
+                self._telemetry.record_timeout(bytes_tx=tx_bytes)
+            else:
+                self._telemetry.record_error(bytes_tx=tx_bytes)
+            raise
+
         self.stats["bytes_rx"] += _estimate_response_bytes(response)
+        status_code = getattr(response, "status_code", 0)
+        rx_bytes = estimate_response_bytes(response)
+        self._telemetry.record_response(
+            status_code,
+            bytes_tx=tx_bytes,
+            bytes_rx=rx_bytes,
+        )
         return response
 
     @staticmethod
