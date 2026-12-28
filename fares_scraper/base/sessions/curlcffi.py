@@ -6,6 +6,12 @@ from typing import List, Dict, Optional
 from curl_cffi import requests
 
 from .base import BaseSessionManager
+from ..telemetry import (
+    RequestTelemetry,
+    estimate_request_bytes,
+    estimate_response_bytes,
+    is_timeout_error,
+)
 
 logger = logging.getLogger("scraper.session_manager.curlcffi")
 
@@ -20,7 +26,8 @@ class CurlCffiSessionManager(BaseSessionManager):
         base_url: Optional[str] = None, 
         warm_up_url: Optional[str] = None,
         default_headers: Optional[Dict[str, str]] = None,
-        proxies: Optional[List[str]] = None
+        proxies: Optional[List[str]] = None,
+        telemetry: Optional[RequestTelemetry] = None
     ):
         self._session: Optional[requests.AsyncSession] = None
         self._stateless_session: Optional[requests.AsyncSession] = None
@@ -29,6 +36,7 @@ class CurlCffiSessionManager(BaseSessionManager):
         self._base_url = base_url
         self._warm_up_url = warm_up_url
         self._default_headers = default_headers
+        self._telemetry = telemetry
         
         self._proxies = proxies if proxies else [None]
         self._proxies_loop = cycle(self._proxies)
@@ -52,18 +60,37 @@ class CurlCffiSessionManager(BaseSessionManager):
                 
                 target_warm_up = self._warm_up_url or (self._base_url if self._base_url else None)
                 if target_warm_up:
+                    url = target_warm_up if "://" in target_warm_up else f"{self._base_url}{target_warm_up}"
+                    tx_bytes = estimate_request_bytes(
+                        method="GET",
+                        url=url,
+                        headers=self._default_headers,
+                    )
+                    recorded = False
                     try:
-                        url = target_warm_up if "://" in target_warm_up else f"{self._base_url}{target_warm_up}"
                         proxy = self.get_next_proxy()
                         proxy_dict = self._get_proxy_dict(proxy)
                         
                         response = await self._session.get(url, proxies=proxy_dict)
+                        if self._telemetry is not None:
+                            rx_bytes = estimate_response_bytes(response)
+                            self._telemetry.record_response(
+                                response.status_code,
+                                bytes_tx=tx_bytes,
+                                bytes_rx=rx_bytes,
+                            )
+                            recorded = True
                         response.raise_for_status()
                         
                         # capture cookies
                         self._warm_up_cookies = {k: v for k, v in self._session.cookies.items()}
                         logger.debug(f"Session warmed up via {url}. Captured {len(self._warm_up_cookies)} cookies.")
                     except Exception as e:
+                        if self._telemetry is not None and not recorded:
+                            if is_timeout_error(e):
+                                self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                            else:
+                                self._telemetry.record_error(bytes_tx=tx_bytes)
                         logger.warning(f"Session warm-up failed: {e}")
 
             if stateless:

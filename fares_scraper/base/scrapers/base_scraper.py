@@ -4,6 +4,7 @@ import aiohttp
 import re
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from typing import Optional, Dict, List, Any, Iterable, Tuple
 from datetime import date, time
 from time import monotonic
@@ -12,6 +13,13 @@ from ..sessions.aiohttp import AiohttpSessionManager
 from ..sessions.curlcffi import CurlCffiSessionManager
 from ..config import settings, ScraperSettings
 from ..exceptions import ScraperError, ProxyError, RateLimitError
+from ..telemetry import (
+    RequestTelemetry,
+    estimate_aiohttp_response_bytes,
+    estimate_request_bytes,
+    estimate_response_bytes,
+    is_timeout_error,
+)
 from ..types.common import Airport, OneWayFare, RoundTripFare, ConcurrentResults
 from ...utils.timer import Timer
 
@@ -56,7 +64,26 @@ class BaseScraper(ABC):
             _AsyncRateLimiter(rps) if rps is not None and rps > 0 else None
         )
         self.active_airports: Tuple[Airport, ...] = tuple()
+        self._telemetry = RequestTelemetry()
         self.sm = None # To be initialized by subclasses
+
+    def get_telemetry(self) -> RequestTelemetry:
+        return self._telemetry.snapshot()
+
+    def reset_telemetry(self) -> None:
+        self._telemetry.reset()
+
+    @staticmethod
+    def _merge_headers(
+        default_headers: Any,
+        override_headers: Any,
+    ) -> Optional[Dict[str, Any]]:
+        merged: Dict[str, Any] = {}
+        if isinstance(default_headers, Mapping):
+            merged.update(default_headers)
+        if isinstance(override_headers, Mapping):
+            merged.update(override_headers)
+        return merged or None
 
     def _retry_backoff_s(self, attempt: int) -> float:
         delay = self.config.backoff_base_s * (2 ** (attempt - 1))
@@ -209,7 +236,8 @@ class AiohttpScraper(BaseScraper):
             base_url=base_url,
             warm_up_url=warm_up_url,
             default_headers=headers,
-            proxies=config.proxies
+            proxies=config.proxies,
+            telemetry=self._telemetry,
         )
 
     async def request(
@@ -233,6 +261,27 @@ class AiohttpScraper(BaseScraper):
                 provided_cookies = kwargs.get("cookies") or {}
                 kwargs["cookies"] = {**initial_cookies, **provided_cookies}
 
+            base_url = getattr(self.sm, "_base_url", None)
+            tx_url = (
+                url
+                if "://" in url or not isinstance(base_url, str) or not base_url
+                else f"{base_url}{url}"
+            )
+            req_headers = self._merge_headers(
+                getattr(self.sm, "_default_headers", None),
+                kwargs.get("headers"),
+            )
+            tx_bytes = estimate_request_bytes(
+                method=method,
+                url=tx_url,
+                params=clean_params,
+                headers=req_headers,
+                data=kwargs.get("data"),
+                json_body=kwargs.get("json"),
+            )
+            response = None
+            recorded = False
+
             try:
                 request_kwargs = {
                     "method": method,
@@ -246,6 +295,13 @@ class AiohttpScraper(BaseScraper):
 
                 await self._throttle()
                 response = await session.request(**request_kwargs)
+                rx_bytes = await estimate_aiohttp_response_bytes(response)
+                self._telemetry.record_response(
+                    response.status,
+                    bytes_tx=tx_bytes,
+                    bytes_rx=rx_bytes,
+                )
+                recorded = True
                 
                 if response.status == 429:
                     raise RateLimitError(f"Rate limited (429) on {url}")
@@ -262,13 +318,29 @@ class AiohttpScraper(BaseScraper):
                 return response
             
             except (asyncio.TimeoutError, aiohttp.ClientError, ScraperError) as e:
+                if not recorded:
+                    if is_timeout_error(e):
+                        self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                    else:
+                        self._telemetry.record_error(bytes_tx=tx_bytes)
+                    recorded = True
                 logger.warning(f"Attempt {attempt}/{self.config.max_retries} failed for {url}: {e}")
                 last_exception = e
-                if 'response' in locals() and response is not None:
+                if response is not None:
                     await response.release()
                 
                 if attempt < self.config.max_retries:
                     await asyncio.sleep(self._retry_backoff_s(attempt))
+            except Exception as e:
+                if not recorded:
+                    if is_timeout_error(e):
+                        self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                    else:
+                        self._telemetry.record_error(bytes_tx=tx_bytes)
+                    recorded = True
+                if response is not None:
+                    await response.release()
+                raise
 
         if isinstance(last_exception, ScraperError):
             raise last_exception
@@ -332,7 +404,8 @@ class CurlCffiScraper(BaseScraper):
             base_url=base_url,
             warm_up_url=warm_up_url,
             default_headers=headers,
-            proxies=config.proxies
+            proxies=config.proxies,
+            telemetry=self._telemetry,
         )
 
     async def request(
@@ -355,8 +428,27 @@ class CurlCffiScraper(BaseScraper):
                 provided_cookies = kwargs.get("cookies") or {}
                 kwargs["cookies"] = {**initial_cookies, **provided_cookies}
 
+            base_url = getattr(self.sm, "_base_url", None)
+            full_url = (
+                url
+                if "://" in url or not isinstance(base_url, str) or not base_url
+                else f"{base_url}{url}"
+            )
+            req_headers = self._merge_headers(
+                getattr(self.sm, "_default_headers", None),
+                kwargs.get("headers"),
+            )
+            tx_bytes = estimate_request_bytes(
+                method=method,
+                url=full_url,
+                params=clean_params,
+                headers=req_headers,
+                data=kwargs.get("data"),
+                json_body=kwargs.get("json"),
+            )
+            recorded = False
+
             try:
-                full_url = url if "://" in url else f"{self.sm._base_url}{url}"
                 request_kwargs = {
                     "method": method,
                     "url": full_url,
@@ -369,6 +461,13 @@ class CurlCffiScraper(BaseScraper):
 
                 await self._throttle()
                 response = await session.request(**request_kwargs)
+                rx_bytes = estimate_response_bytes(response)
+                self._telemetry.record_response(
+                    response.status_code,
+                    bytes_tx=tx_bytes,
+                    bytes_rx=rx_bytes,
+                )
+                recorded = True
                 
                 if response.status_code == 429:
                     raise RateLimitError(f"Rate limited (429) on {url}")
@@ -385,6 +484,12 @@ class CurlCffiScraper(BaseScraper):
                 return CurlCffiResponseAdapter(response)
             
             except Exception as e:
+                if not recorded:
+                    if is_timeout_error(e):
+                        self._telemetry.record_timeout(bytes_tx=tx_bytes)
+                    else:
+                        self._telemetry.record_error(bytes_tx=tx_bytes)
+                    recorded = True
                 if isinstance(e, ScraperError):
                     logger.warning(f"Attempt {attempt}/{self.config.max_retries} failed for {url}: {e}")
                     last_exception = e
