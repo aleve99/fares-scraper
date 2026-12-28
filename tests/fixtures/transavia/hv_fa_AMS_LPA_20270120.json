@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "isoLang": "en",
+      "value": "AMSLPA20270120HV5663",
+      "departureDateTime": "2027-01-20T13:35:00+01:00",
+      "arrivalDateTime": "2027-01-20T17:15:00+00:00",
+      "duration": "04:40",
+      "flightNumber": "HV5663",
+      "formattedPrice": "€86",
+      "price": 86,
+      "availabilityCount": 10,
+      "fareClass": "A",
+      "fareCode": "ABAHV"
+    }
+  ]
+}

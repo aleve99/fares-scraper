@@ -1,0 +1,143 @@
+{
+  "airports": [
+    {
+      "code": "AAE",
+      "order": null,
+      "officialName": "Annaba Rabah Bitat Airport",
+      "destinationName": "Annaba",
+      "countryName": "Algeria",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "AGP",
+      "order": null,
+      "officialName": "Málaga-Costa del Sol Airport",
+      "destinationName": "Malaga",
+      "countryName": "Spain",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "AMS",
+      "order": null,
+      "officialName": "Amsterdam Airport Schiphol",
+      "destinationName": "Amsterdam",
+      "countryName": "Netherlands",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "BCN",
+      "order": null,
+      "officialName": "Barcelona–El Prat Airport",
+      "destinationName": "Barcelona",
+      "countryName": "Spain",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "EIN",
+      "order": null,
+      "officialName": "Eindhoven Airport",
+      "destinationName": "Eindhoven",
+      "countryName": "Netherlands",
+      "replacementText": {
+        "portableText": [
+          {
+            "_type": "block",
+            "_key": "W0yGCUbrNG",
+            "markDefs": [],
+            "style": "normal",
+            "children": [
+              {
+                "_type": "span",
+                "_key": "X5wDOpvICf",
+                "marks": [],
+                "text": "From 1 February to 18 July 2027, Eindhoven Airport will be closed. During this period, we will fly to our destinations from Weeze Airport and Maastricht Aachen Airport."
+              }
+            ]
+          }
+        ],
+        "resolvedComponents": {},
+        "resolvedLinks": {}
+      },
+      "replacementStart": "2026-06-12T01:00:00Z",
+      "replacementStop": "2027-07-17T22:00:00Z"
+    },
+    {
+      "code": "LPA",
+      "order": null,
+      "officialName": "Gran Canaria Airport",
+      "destinationName": "Las Palmas (Gran Canaria)",
+      "countryName": "Spain",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "MRS",
+      "order": null,
+      "officialName": "Marseille Provence Airport",
+      "destinationName": "Marseille",
+      "countryName": "France",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "ORY",
+      "order": null,
+      "officialName": "Paris-Orly Airport",
+      "destinationName": "Paris (Orly)",
+      "countryName": "France",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    },
+    {
+      "code": "RAK",
+      "order": null,
+      "officialName": "Marrakesh Menara Airport",
+      "destinationName": "Marrakesh",
+      "countryName": "Morocco",
+      "replacementText": null,
+      "replacementStart": null,
+      "replacementStop": null
+    }
+  ],
+  "routes": {
+    "AMS": {
+      "AGP": 1,
+      "BCN": 1,
+      "LPA": 1,
+      "RAK": 1,
+      "MRS": 4
+    },
+    "ORY": {
+      "AGP": 1,
+      "BCN": 1,
+      "LPA": 1,
+      "MRS": 1,
+      "RAK": 1,
+      "EIN": 4
+    },
+    "EIN": {
+      "AGP": 1,
+      "BCN": 1,
+      "LPA": 1,
+      "RAK": 1,
+      "MRS": 4,
+      "ORY": 4
+    },
+    "AAE": {
+      "MRS": 1,
+      "BCN": 4,
+      "RAK": 4
+    }
+  }
+}

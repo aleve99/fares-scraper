@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "isoLang": "en",
+      "value": "AMSBCN20261230HV5131",
+      "departureDateTime": "2026-12-30T06:25:00+01:00",
+      "arrivalDateTime": "2026-12-30T08:40:00+01:00",
+      "duration": "02:15",
+      "flightNumber": "HV5131",
+      "formattedPrice": "€206",
+      "price": 206,
+      "availabilityCount": 3,
+      "fareClass": "F",
+      "fareCode": "FBAHV"
+    }
+  ]
+}
