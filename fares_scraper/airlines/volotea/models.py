@@ -42,8 +42,8 @@ class VoloteaScheduleFlight(BaseModel):
         return "" if v is None else str(v)
 
     def is_connection_itinerary(self) -> bool:
-        """True when API attaches segment list (via FCO etc.); direct offers use ``null``."""
-        return self.ConnectionInformation is not None
+        """True for connecting itineraries (non-empty list of segments); direct offers carry ``null`` or an empty list."""
+        return bool(self.ConnectionInformation)
 
     @classmethod
     def parse_schedule_datetime(cls, raw: str) -> datetime:
