@@ -45,6 +45,7 @@ class VoloteaScraper(AiohttpScraper):
         proxy = self.sm.get_next_proxy()
 
         try:
+            await self._throttle()
             async with session.get(url, timeout=timeout, proxy=proxy) as response:
                 if response.status == 404:
                     return None
