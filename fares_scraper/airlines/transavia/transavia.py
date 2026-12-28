@@ -283,7 +283,7 @@ class TransaviaScraper(BaseScraper):
         currency: str = "EUR",
         countries: Iterable[str] = ("fr", "it"),
         max_exit_attempts: int = 20,
-        backoff_base: float = 0.5,
+        backoff_base: Optional[float] = None,
     ):
         super().__init__(config=config, base_url=self.BASE_URL)
 
@@ -306,7 +306,22 @@ class TransaviaScraper(BaseScraper):
             if isinstance(c, str) and len(c.strip()) == 2 and c.strip().isalpha()
         )
         self._max_exit_attempts: int = max(1, int(max_exit_attempts))
-        self._backoff_base: float = float(backoff_base)
+
+        fields_set = getattr(config, "model_fields_set", set())
+        if backoff_base is not None:
+            resolved_backoff_base = float(backoff_base)
+        elif "backoff_base_s" in fields_set:
+            resolved_backoff_base = float(config.backoff_base_s)
+        else:
+            resolved_backoff_base = 0.5
+
+        if "backoff_max_s" in fields_set and config.backoff_max_s is not None:
+            resolved_backoff_cap = float(config.backoff_max_s)
+        else:
+            resolved_backoff_cap = 5.0
+
+        self._backoff_base: float = resolved_backoff_base
+        self._backoff_cap: float = resolved_backoff_cap
 
         self._routes: Dict[str, Tuple[str, ...]] = {}
         self.failed_routes: Set[Tuple[str, str]] = set()
@@ -473,9 +488,9 @@ class TransaviaScraper(BaseScraper):
     async def _sleep_backoff(self, attempt: int) -> None:
         if self._backoff_base <= 0:
             return
-        delay = min(self._backoff_base * (1.5 ** attempt), 5.0) + random.uniform(
-            0, 0.25
-        )
+        delay = min(
+            self._backoff_base * (1.5 ** attempt), self._backoff_cap
+        ) + random.uniform(0, 0.25)
         await asyncio.sleep(delay)
 
     async def _send_on_session(
@@ -489,6 +504,7 @@ class TransaviaScraper(BaseScraper):
         stat_counter: Optional[str] = None,
         **kwargs: Any,
     ) -> Any:
+        await self._throttle()
         if stat_counter is not None:
             self.stats[stat_counter] += 1
 

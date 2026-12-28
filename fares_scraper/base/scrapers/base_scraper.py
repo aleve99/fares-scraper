@@ -6,6 +6,7 @@ import re
 from abc import ABC, abstractmethod
 from typing import Optional, Dict, List, Any, Iterable, Tuple
 from datetime import date, time
+from time import monotonic
 
 from ..sessions.aiohttp import AiohttpSessionManager
 from ..sessions.curlcffi import CurlCffiSessionManager
@@ -15,6 +16,25 @@ from ..types.common import Airport, OneWayFare, RoundTripFare, ConcurrentResults
 from ...utils.timer import Timer
 
 logger = logging.getLogger("scraper.base")
+
+
+class _AsyncRateLimiter:
+    """
+    Simple async rate limiter enforcing a minimum interval (1 / rps) between
+    outbound request starts, guarded by an asyncio.Lock using a monotonic clock.
+    """
+    def __init__(self, rps: float):
+        self._interval: float = 1.0 / float(rps)
+        self._lock = asyncio.Lock()
+        self._next_allowed: Optional[float] = None
+
+    async def acquire(self) -> None:
+        async with self._lock:
+            now = monotonic()
+            if self._next_allowed is not None and now < self._next_allowed:
+                await asyncio.sleep(self._next_allowed - now)
+                now = monotonic()
+            self._next_allowed = now + self._interval
 
 
 class BaseScraper(ABC):
@@ -31,8 +51,22 @@ class BaseScraper(ABC):
     ):
         self.config = config
         self._semaphore = asyncio.Semaphore(config.pool_size)
+        rps = config.rate_limit_rps
+        self._rate_limiter: Optional[_AsyncRateLimiter] = (
+            _AsyncRateLimiter(rps) if rps is not None and rps > 0 else None
+        )
         self.active_airports: Tuple[Airport, ...] = tuple()
         self.sm = None # To be initialized by subclasses
+
+    def _retry_backoff_s(self, attempt: int) -> float:
+        delay = self.config.backoff_base_s * (2 ** (attempt - 1))
+        if self.config.backoff_max_s is not None:
+            delay = min(delay, self.config.backoff_max_s)
+        return delay
+
+    async def _throttle(self) -> None:
+        if self._rate_limiter is not None:
+            await self._rate_limiter.acquire()
 
     @staticmethod
     def parse_flight_number(flight_num_raw: str, carrier_code: str = "") -> int:
@@ -210,6 +244,7 @@ class AiohttpScraper(BaseScraper):
                 if proxy:
                     request_kwargs["proxy"] = proxy
 
+                await self._throttle()
                 response = await session.request(**request_kwargs)
                 
                 if response.status == 429:
@@ -233,7 +268,7 @@ class AiohttpScraper(BaseScraper):
                     await response.release()
                 
                 if attempt < self.config.max_retries:
-                    await asyncio.sleep(2 ** (attempt - 1))
+                    await asyncio.sleep(self._retry_backoff_s(attempt))
 
         if isinstance(last_exception, ScraperError):
             raise last_exception
@@ -332,6 +367,7 @@ class CurlCffiScraper(BaseScraper):
                 if proxy:
                     request_kwargs["proxies"] = {"http": proxy, "https": proxy}
 
+                await self._throttle()
                 response = await session.request(**request_kwargs)
                 
                 if response.status_code == 429:
@@ -357,7 +393,7 @@ class CurlCffiScraper(BaseScraper):
                     last_exception = ScraperError(str(e))
                 
                 if attempt < self.config.max_retries:
-                    await asyncio.sleep(2 ** (attempt - 1))
+                    await asyncio.sleep(self._retry_backoff_s(attempt))
 
         if isinstance(last_exception, ScraperError):
             raise last_exception

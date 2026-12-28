@@ -112,10 +112,18 @@ class EasyJetScraper(CurlCffiScraper):
             logger.warning(f"Failed to fetch available dates for {origin}-{destination}: {e}")
             return tuple()
 
-    def _iter_date_chunks(self, from_date: date, to_date: date, max_days: int = 7):
+    def _chunk_days(self) -> int:
+        return (
+            self.config.chunk_days
+            if self.config.chunk_days is not None
+            else self.MAX_FARES_CHUNK_DAYS
+        )
+
+    def _iter_date_chunks(self, from_date: date, to_date: date, max_days: Optional[int] = None):
+        days = max(1, self._chunk_days() if max_days is None else max_days)
         current = from_date
         while current <= to_date:
-            chunk_to = min(current + timedelta(days=max_days - 1), to_date)
+            chunk_to = min(current + timedelta(days=days - 1), to_date)
             yield current, chunk_to
             current = chunk_to + timedelta(days=1)
 
@@ -171,8 +179,9 @@ class EasyJetScraper(CurlCffiScraper):
             return []
 
         tasks = []
+        chunk_days = self._chunk_days()
         for dest in dest_list:
-            for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, self.MAX_FARES_CHUNK_DAYS):
+            for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, chunk_days):
                 tasks.append(self._fetch_fares(origin, dest, chunk_from, chunk_to))
 
         results = await self.run_concurrently(tasks)
@@ -238,13 +247,14 @@ class EasyJetScraper(CurlCffiScraper):
         outbound_tasks = []
         inbound_tasks = []
         
+        chunk_days = self._chunk_days()
         for dest in dest_list:
-            for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, self.MAX_FARES_CHUNK_DAYS):
+            for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, chunk_days):
                 outbound_tasks.append(self._fetch_fares(origin, dest, chunk_from, chunk_to))
                 
             # For inbound, we need to check if the reverse route exists
             if origin in self._routes.get(dest, tuple()):
-                for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, self.MAX_FARES_CHUNK_DAYS):
+                for chunk_from, chunk_to in self._iter_date_chunks(from_date, to_date, chunk_days):
                     inbound_tasks.append(self._fetch_fares(dest, origin, chunk_from, chunk_to))
 
         outbound_results = await self.run_concurrently(outbound_tasks)
